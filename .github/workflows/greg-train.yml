@@ -36,14 +36,28 @@ jobs:
       - name: Evaluate readiness
         id: eval
         run: |
-          set -u
-          git fetch origin main >/dev/null 2>&1 || true
-          SHA="$(git rev-parse origin/pre-release)"
+          set -euo pipefail
+          git fetch --no-tags origin \
+            '+refs/heads/main:refs/remotes/origin/main' \
+            '+refs/heads/pre-release:refs/remotes/origin/pre-release'
+          MAIN_SHA="$(git rev-parse --verify 'origin/main^{commit}')"
+          SHA="$(git rev-parse --verify 'origin/pre-release^{commit}')"
           OK=true
-          git merge-base --is-ancestor "origin/main" "origin/pre-release"             && echo "READY ff: main is ancestor of pre-release" || { echo "READY ff: FAIL (main not ancestor)"; OK=false; }
-          if git log --no-merges --format=%s "origin/main..origin/pre-release" 2>/dev/null | grep -vE "^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?!?: .+" | grep -q .; then
+          git merge-base --is-ancestor "$MAIN_SHA" "$SHA" \
+            && echo "READY ff: main is ancestor of pre-release" || { echo "READY ff: FAIL (main not ancestor or check failed)"; OK=false; }
+          SUBJECTS="$(mktemp)"
+          trap 'rm -f -- "$SUBJECTS"' EXIT
+          git log --no-merges --format=%s "$MAIN_SHA..$SHA" > "$SUBJECTS"
+          if grep -vE "^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\\(.+\\))?!?: .+" "$SUBJECTS" >/dev/null; then
             echo "READY conventional: FAIL"; OK=false
-          else echo "READY conventional: PASS"; fi
+          else
+            STATUS=$?
+            if [ "$STATUS" -ne 1 ]; then
+              echo "READY conventional: ERROR (grep status $STATUS)" >&2
+              exit "$STATUS"
+            fi
+            echo "READY conventional: PASS"
+          fi
           [ "$OK" = true ] && echo "verdict=pass" >> "$GITHUB_OUTPUT" || echo "verdict=fail" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 

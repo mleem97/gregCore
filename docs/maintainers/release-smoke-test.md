@@ -19,6 +19,21 @@ Validate the archive with:
 python3 scripts/validate_release_artifacts.py path/to/archive
 ```
 
+Run the unsupported-build safe-mode check in a separate archive:
+
+```bash
+python3 scripts/validate_release_artifacts.py --expect-safe-mode path/to/unsupported-archive
+```
+
+The validator rejects incomplete, contradictory or empty reports; a safe-mode
+archive cannot satisfy the supported-build check. The fingerprint report must
+be captured using the scanner for the same game files as the doctor report.
+A successful command checks artifact structure only. It does not authenticate
+the run or verify the actual loaded-mod report contents, logs, self-test execution or gameplay.
+Review those manually against the run and record the results before release.
+Run the synthetic validator regressions with
+`python3 scripts/test_validate_release_artifacts.py` (no game required).
+
 The gate passes only when both example mods load, reload/unload removes their
 subscriptions, no unexplained Critical/High errors remain, and an unknown build
 starts in safe mode without enabling risk-bearing hooks. An external game run is

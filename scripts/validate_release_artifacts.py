@@ -70,12 +70,12 @@ def validate(root, expect_safe_mode):
         require(doctor.get(field) == [], f"missing or nonempty doctor {field}")
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact_directory", type=Path)
     parser.add_argument("--expect-safe-mode", action="store_true",
                         help="check the separate unsupported-build negative test, not a supported release")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         validate(args.artifact_directory, args.expect_safe_mode)
     except (OSError, ValueError) as error:

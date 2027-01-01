@@ -1,13 +1,13 @@
 """Synthetic regression tests for the portable artifact checker."""
 import hashlib
 import json
-import subprocess
-import sys
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).with_name("validate_release_artifacts.py")
+from validate_release_artifacts import main
 
 
 class ArtifactGateTests(unittest.TestCase):
@@ -38,12 +38,14 @@ class ArtifactGateTests(unittest.TestCase):
     def result(self, *args):
         self.write("doctor.json", self.doctor)
         self.write("hook-install-report.json", self.hooks)
-        return subprocess.run([sys.executable, str(SCRIPT), *args, str(self.root)],
-                              text=True, capture_output=True, check=False)
+        stdout, stderr = StringIO(), StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            code = main([*args, str(self.root)])
+        return code, stdout.getvalue(), stderr.getvalue()
 
     def verify(self, expected, *args):
-        result = self.result(*args)
-        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        code, stdout, stderr = self.result(*args)
+        self.assertEqual(code, expected, stdout + stderr)
 
     def safe_mode(self):
         self.doctor.update(Status="UNSUPPORTED_GAME_BUILD", SafeMode=True,
@@ -52,6 +54,10 @@ class ArtifactGateTests(unittest.TestCase):
                           Disabled=[{"HookId":"fixture"}])
 
     def test_supported_structure(self):
+        self.verify(0)
+
+    def test_early_doctor_inventory_can_be_empty(self):
+        self.doctor.update(LoadedMods=[], ActiveLanguageHosts=[])
         self.verify(0)
 
     def test_separate_unsupported_mode(self):
